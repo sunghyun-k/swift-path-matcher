@@ -26,35 +26,41 @@ struct ContentView: View {
         guard pathRouter == nil else { return }
 
         pathRouter = PathRouter()
-        pathRouter.append {
-            "users"
-            Parameter()
-        } handler: { _, userID in
-            path.append(UserView.Destination(id: userID))
+
+        // Hierarchical routing - "users" is defined once
+        pathRouter.group("users") { users in
+            users.group(Parameter()) { user in
+                // /users/:id
+                user.route { _, userID in
+                    path.append(UserView.Destination(id: userID))
+                }
+
+                // /users/:id/posts/:postId
+                user.group("posts") { posts in
+                    posts.group(Parameter()) { post in
+                        post.route { _, params in
+                            let (userID, postID) = params
+                            path.append(UserView.Destination(id: userID))
+                            path.append(PostView.Destination(userID: userID, postID: postID))
+                        }
+                    }
+                }
+            }
         }
 
-        pathRouter.append {
-            "users"
-            Parameter()
-            "posts"
-            Parameter()
-        } handler: { _, params in
-            let (userID, postID) = params
-            path.append(UserView.Destination(id: userID))
-            path.append(PostView.Destination(userID: userID, postID: postID))
+        // Flat routes still work
+        pathRouter.group("settings") { settings in
+            settings.route { _, _ in
+                path.append(SettingsView.Destination())
+            }
         }
 
-        pathRouter.append {
-            "settings"
-        } handler: { _, _ in
-            path.append(SettingsView.Destination())
-        }
-
-        pathRouter.append {
-            "search"
-            OptionalParameter()
-        } handler: { _, query in
-            path.append(SearchView.Destination(query: query))
+        pathRouter.group("search") { search in
+            search.group(OptionalParameter()) { query in
+                query.route { _, q in
+                    path.append(SearchView.Destination(query: q))
+                }
+            }
         }
     }
 }

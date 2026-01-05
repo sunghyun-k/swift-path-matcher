@@ -148,3 +148,88 @@ private struct Handler<Output> {
     let matcher: ([String]) -> Output?
     let handler: (URL, Output) -> Void
 }
+
+// MARK: - Hierarchical Routing Extensions
+
+extension PathRouter {
+    /// Creates a route group with a literal path segment as the root.
+    ///
+    /// Use this method to define hierarchical routes that share a common prefix.
+    /// Child routes inherit the parent's path pattern, eliminating repetition.
+    ///
+    /// - Parameters:
+    ///   - literal: The literal path segment to match at the root.
+    ///   - children: A closure that configures the child routes.
+    ///
+    /// ## Example
+    ///
+    /// ```swift
+    /// var router = PathRouter()
+    ///
+    /// router.group("users") { users in
+    ///     users.group(Parameter()) { user in
+    ///         // Matches /users/:id
+    ///         user.route { url, userID in
+    ///             print("User: \(userID)")
+    ///         }
+    ///
+    ///         // Matches /users/:id/posts/:postId
+    ///         user.group("posts") { posts in
+    ///             posts.group(Parameter()) { post in
+    ///                 post.route { url, (userID, postID) in
+    ///                     print("Post \(postID) by \(userID)")
+    ///                 }
+    ///             }
+    ///         }
+    ///     }
+    /// }
+    /// ```
+    public mutating func group(
+        _ literal: String,
+        children: (inout RouteGroup<Void>) -> Void
+    ) {
+        var routeGroup = RouteGroup<Void>(parentPattern: Literal(literal).pattern)
+        children(&routeGroup)
+        for route in routeGroup.collectedRoutes {
+            handlers.append(Handler<Any>(
+                matcher: route.matcher,
+                handler: route.handler
+            ))
+        }
+    }
+
+    /// Creates a route group with a path component as the root.
+    ///
+    /// Use this method when the root of your route hierarchy is a dynamic component
+    /// like a parameter.
+    ///
+    /// - Parameters:
+    ///   - component: The path component to match at the root.
+    ///   - children: A closure that configures the child routes.
+    ///
+    /// ## Example
+    ///
+    /// ```swift
+    /// var router = PathRouter()
+    ///
+    /// router.group(Parameter()) { item in
+    ///     // Matches /:id
+    ///     item.route { url, id in
+    ///         print("Item: \(id)")
+    ///     }
+    /// }
+    /// ```
+    public mutating func group<C: PathComponent>(
+        _ component: C,
+        children: (inout RouteGroup<C.Output>) -> Void
+    ) {
+        var routeGroup = RouteGroup<C.Output>(parentPattern: component.pattern)
+        children(&routeGroup)
+        for route in routeGroup.collectedRoutes {
+            handlers.append(Handler<Any>(
+                matcher: route.matcher,
+                handler: route.handler
+            ))
+        }
+    }
+}
